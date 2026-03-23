@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id             String        @id @default(cuid())
+  name           String?
+  email          String?       @unique
+  emailVerified  DateTime?
+  image          String?
+  role           Role          @default(VIEWER)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  accounts       Account[]
+  sessions       Session[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  ANALYST
+  VIEWER
+}
+
+model Organization {
+  id              String           @id @default(cuid())
+  name            String
+  users           User[]
+  metaConnections MetaConnection[]
+  adAccounts      AdAccount[]
+  createdAt       DateTime         @default(now())
+}
+
+model MetaConnection {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  metaUserId     String
+  accessToken    String       @db.Text
+  tokenExpiry    DateTime?
+  permissions    String[]
+  status         String       @default("active")
+  adAccounts     AdAccount[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model AdAccount {
+  id               String         @id @default(cuid())
+  organizationId   String
+  organization     Organization   @relation(fields: [organizationId], references: [id])
+  metaConnectionId String
+  metaConnection   MetaConnection @relation(fields: [metaConnectionId], references: [id])
+  accountId        String         @unique
+  accountName      String
+  currency         String
+  timezone         String
+  status           String         @default("active")
+  lastSyncAt       DateTime?
+  campaigns        Campaign[]
+  adSets           AdSet[]
+  ads              Ad[]
+  insights         AdInsightDaily[]
+  syncLogs         SyncLog[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model Campaign {
+  id           String         @id @default(cuid())
+  adAccountId  String
+  adAccount    AdAccount      @relation(fields: [adAccountId], references: [id])
+  campaignId   String
+  campaignName String
+  objective    String?
+  status       String
+  adSets       AdSet[]
+  ads          Ad[]
+  insights     AdInsightDaily[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([adAccountId, campaignId])
+}
+
+model AdSet {
+  id          String         @id @default(cuid())
+  adAccountId String
+  adAccount   AdAccount      @relation(fields: [adAccountId], references: [id])
+  adSetId     String
+  adSetName   String
+  campaignId  String
+  campaign    Campaign       @relation(fields: [campaignId], references: [id])
+  status      String
+  ads         Ad[]
+  insights    AdInsightDaily[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([adAccountId, adSetId])
+}
+
+model Ad {
+  id          String         @id @default(cuid())
+  adAccountId String
+  adAccount   AdAccount      @relation(fields: [adAccountId], references: [id])
+  adId        String
+  adName      String
+  adSetId     String
+  adSet       AdSet          @relation(fields: [adSetId], references: [id])
+  campaignId  String
+  campaign    Campaign       @relation(fields: [campaignId], references: [id])
+  status      String
+  insights    AdInsightDaily[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([adAccountId, adId])
+}
+
+model AdInsightDaily {
+  id               String    @id @default(cuid())
+  adAccountId      String
+  adAccount        AdAccount @relation(fields: [adAccountId], references: [id])
+  campaignId       String?
+  campaign         Campaign? @relation(fields: [campaignId], references: [id])
+  adSetId          String?
+  adSet            AdSet?    @relation(fields: [adSetId], references: [id])
+  adId             String?
+  ad               Ad?       @relation(fields: [adId], references: [id])
+  date             DateTime  @db.Date
+  spend            Decimal   @db.Decimal(12, 2)
+  impressions      BigInt
+  reach            BigInt
+  clicks           BigInt
+  ctr              Decimal   @db.Decimal(8, 4)
+  cpc              Decimal?  @db.Decimal(10, 2)
+  cpm              Decimal?  @db.Decimal(10, 2)
+  addToCart        Int       @default(0)
+  initiateCheckout Int       @default(0)
+  purchases        Int       @default(0)
+  purchaseValue    Decimal   @db.Decimal(14, 2) @default(0)
+  roas             Decimal?  @db.Decimal(8, 4)
+  platform         String?
+  placement        String?
+  device           String?
+  age              String?
+  gender           String?
+  country          String?
+  createdAt        DateTime  @default(now())
+
+  @@unique([adAccountId, adId, date, platform, placement, device, age, gender])
+  @@index([adAccountId, date])
+  @@index([campaignId, date])
+}
+
+model SyncLog {
+  id             String    @id @default(cuid())
+  adAccountId    String
+  adAccount      AdAccount @relation(fields: [adAccountId], references: [id])
+  syncType       String
+  dateRangeStart DateTime?
+  dateRangeEnd   DateTime?
+  status         String
+  recordsCount   Int       @default(0)
+  errorMessage   String?   @db.Text
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
